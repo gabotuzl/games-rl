@@ -7,9 +7,10 @@ class SelfPlayCallback(BaseCallback):
         self.env = env
         self.swap_freq = swap_freq
         self.save_path = save_path
-        self.last_swap = 0
         self.log_freq = 2000
         self.update_counter = 0
+        self.last_save = 0
+
 
     def _on_step(self):
         # log outcomes
@@ -34,19 +35,14 @@ class SelfPlayCallback(BaseCallback):
     def _on_rollout_end(self) -> None:
         """Called after each full rollout collection — i.e., each PPO update."""
         self.update_counter += 1
-        print(f"\n---- PPO UPDATE #{self.update_counter} ----\n")
 
-        # log opponent swaps
-        if self.num_timesteps - self.last_swap >= self.swap_freq:
-            # save current policy
+        if self.num_timesteps - self.last_save >= 100_000:
             path = f"{self.save_path}/policy_{self.num_timesteps}.zip"
             self.model.save(path)
+            self.last_save = self.num_timesteps
+            print(f"Saved checkpoint at timestep {self.num_timesteps}")
 
-            # load it as the new opponent
-            new_opponent = PPO.load(path, device='cpu')
-            del self.env.opponent_policy
-            self.env.set_opponent(new_opponent)
-
-            self.last_swap = self.num_timesteps
-            print(f"Swapped opponent at timestep {self.num_timesteps}")
-        
+    def _on_training_end(self):
+        path = f"{self.save_path}/policy_final.zip"
+        self.model.save(path)
+        print(f"Saved final policy at timestep {self.num_timesteps}")
